@@ -444,6 +444,57 @@ html.lb-open{ overflow:hidden }
 .home-poster .tile-title{text-transform:uppercase;white-space:normal}
 @media(max-width:700px){.home-poster .po-sec{margin-bottom:64px}}
 </style>
+
+<style id="mobile-collection-covers">
+@media (max-width: 640px) {
+  .pf-cover[data-deck] {
+    width: 100% !important;
+    grid-template-rows: auto 48px;
+  }
+  .pf-cover[data-deck]::before { display: none; }
+  .pf-cover[data-deck] > .pc-frame {
+    position: relative;
+    grid-area: 1 / 1;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+  .pf-cover[data-deck] > .pc-frame > img {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+    object-position: center !important;
+    transform: none !important;
+  }
+  .pf-cover[data-deck] > .pd-open {
+    inset: 0;
+    padding: 0;
+    opacity: 1;
+    background: transparent;
+  }
+  .pf-cover[data-deck] > .pd-open span {
+    display: block;
+    font-size: 14px;
+    line-height: 20px;
+    padding: 8px 18px;
+  }
+  .pf-cover[data-deck="cythbqoge6"] > .pc-frame { aspect-ratio: 1676 / 938; }
+  .pf-cover[data-deck="canfli692w"] > .pc-frame { aspect-ratio: 1676 / 939; }
+  .pf-cover[data-deck="c96cqd1d3f"] > .pc-frame { aspect-ratio: 1676 / 939; }
+}
+</style>
+<style id="work-card-carousel">
+.tile-media[data-pic-work]{touch-action:pan-y pinch-zoom}
+.pic-detail{position:absolute;inset:0;z-index:1}
+.pic-step{position:absolute;z-index:2;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#fff;cursor:pointer;touch-action:manipulation}
+.pic-step[data-pic-step="-1"]{left:0}
+.pic-step[data-pic-step="1"]{right:0}
+.pic-step svg{width:28px;height:28px;padding:6px;box-sizing:border-box;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;border-radius:50%;background:rgba(12,12,12,.55);box-shadow:inset 0 0 0 1px #ffffff42;pointer-events:none}
+.pic-step:hover svg,.pic-step:focus-visible svg{background:#121212e6}
+.pic-step:focus-visible,.pic-detail:focus-visible{outline:2px solid white;outline-offset:-3px}
+.pic-count{position:absolute;z-index:2;bottom:8px;right:8px;pointer-events:none;background:#101010a8;color:white;border-radius:20px;padding:3px 8px;font:500 11px/1.3 system-ui;font-variant-numeric:tabular-nums}
+.tile-link>.pic-caption{display:block;color:inherit;text-decoration:none}
+</style>
 </head>
 <body>
 <div id="app"></div>
@@ -1379,6 +1430,49 @@ self.onmessage = async (e) => {
     if (r === 'magazine') return ['2x2', '1x1', '1x1', '1x2', '1x1', '1x1', '2x1', '1x1', '1x1'][k % 9];
     return '1x1';
   }
+  function cardPhotos(w) {
+    return Array.from(new Set([coverOf(w), ...w.images].filter(a=>a && D.assets[a])));
+  }
+  function cardArrow(step,title) {
+    const label=(step<0?'Предыдущее фото':'Следующее фото')+' · '+title;
+    return '<button type="button" class="pic-step" data-pic-step="'+step+'" aria-label="'+esc(label)+'"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(step<0?'M15 5l-7 7 7 7':'M9 5l7 7-7 7')+'"/></svg></button>';
+  }
+  function advanceCard(frame,step) {
+    const w=D.works[+frame.dataset.picWork], list=cardPhotos(w);
+    const i=(Number(frame.dataset.picIndex)+step+list.length)%list.length;
+    const photo=frame.querySelector('.img1');
+    frame.dataset.picIndex=i;
+    photo.style.cssText=crVars(list[i]);
+    photo.src=S.url(list[i]);
+    photo.alt=T(w.title)+' · '+(i+1)+' из '+list.length;
+    frame.querySelector('.pic-count').textContent=(i+1)+' / '+list.length;
+  }
+  let cardTouch=null,swipedFrame=null;
+  app.addEventListener('touchstart',function(e){
+    swipedFrame=null;
+    const frame=e.target.closest('[data-pic-work]');
+    cardTouch=frame && e.touches.length===1 && !e.target.closest('button') ?
+      {frame,x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
+  },{passive:true});
+  app.addEventListener('touchcancel',()=>{cardTouch=null;},{passive:true});
+  app.addEventListener('touchend',function(e){
+    const t=cardTouch;cardTouch=null;
+    if(!t || e.touches.length || !e.changedTouches.length)return;
+    const dx=e.changedTouches[0].clientX-t.x,dy=e.changedTouches[0].clientY-t.y;
+    if(Math.abs(dx)<32 || Math.abs(dx)<1.5*Math.abs(dy))return;
+    if(e.cancelable)e.preventDefault();
+    swipedFrame=t.frame;
+    advanceCard(t.frame,dx<0?1:-1);
+    setTimeout(()=>{if(swipedFrame===t.frame)swipedFrame=null;},450);
+  },{passive:false});
+  app.addEventListener('click',function(e){
+    const frame=e.target.closest('[data-pic-work]');
+    if(!frame)return;
+    const button=e.target.closest('[data-pic-step]');
+    if(!button && !(frame===swipedFrame && e.detail))return;
+    e.preventDefault();e.stopPropagation();
+    if(button)advanceCard(frame,Number(button.dataset.picStep));
+  },true);
   function tile(w, i, hide, k, simple) {
     var L = D.settings.layout, cover = coverOf(w), title = T(w.title), href = '#/w/' + w.slug;
     var size = simple ? '1x1' : (w.size && w.size !== 'auto' ? w.size : rhythmSize(k));
@@ -1394,6 +1488,14 @@ self.onmessage = async (e) => {
     var open = '<article class="tile s-' + size + '" data-id="' + w.id + '"' + (hide ? ' hidden' : '') + '>';
     if (S.editing) return open + '<a class="tile-media" href="' + href + '" aria-label="' + esc(title || 'Работа') + '">' + img + '</a>' + cap + '</article>';
     var noCap = D.settings.grid.captions === 'none';
+    const photos=cardPhotos(w);
+    if(photos.length>1){
+      return open+'<div class="tile-link"><div class="tile-media" data-pic-work="'+i+'" data-pic-index="0">'+
+        '<img class="img1" src="'+S.url(photos[0])+'" alt="'+esc(title)+'" loading="lazy" draggable="false"'+crAttr(photos[0])+'>'+
+        '<a class="pic-detail" href="'+href+'" aria-label="'+esc(title || 'Открыть работу')+'"></a>'+
+        cardArrow(-1,title)+cardArrow(1,title)+'<span class="pic-count" aria-live="polite" aria-atomic="true">1 / '+photos.length+'</span></div>'+
+        (noCap?'':'<a class="pic-caption" href="'+href+'">'+cap+'</a>')+'</div></article>';
+    }
     return open + '<a class="tile-link" href="' + href + '"' + (noCap ? ' aria-label="' + esc(title) + '"' : '') + '>' +
       '<span class="tile-media">' + img + '</span>' + (noCap ? '' : cap) + '</a></article>';
   }
